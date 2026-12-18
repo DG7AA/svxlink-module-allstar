@@ -1,0 +1,9 @@
+services:
+  asl3:
+    build: .
+    image: asl3
+    container_name: asl3
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./etc-asterisk:/etc/asterisk

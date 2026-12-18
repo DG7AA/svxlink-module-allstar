@@ -1,0 +1,13 @@
+; Ausschnitt für /etc/asterisk/rpt.conf
+; Node-Abschnitt (von asl-menu angelegt) – diese Werte setzen bzw. ersetzen:
+
+[NODENUMMER](node-main)
+rxchannel = USRP/<IP SvxLink-Host>:34001:32001   ; HISIP:LISTEN_PORT:ASL_PORT
+duplex = 0                ; half duplex – kein Echo zurück zum Relais
+hangtime = 0
+althangtime = 0
+holdofftelem = 1
+telemdefault = 2          ; Ansagen nur kurz nach DTMF-Befehlen
+nounkeyct = 1
+totime = 600000
+linktolink = yes
