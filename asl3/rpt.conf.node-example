@@ -10,4 +10,7 @@ holdofftelem = 1
 telemdefault = 2          ; Ansagen nur kurz nach DTMF-Befehlen
 nounkeyct = 1
 totime = 600000
-linktolink = yes
+
+; Abschnitt [functions] – für 1# (alle Verbindungen trennen):
+[functions](functions-main)
+76 = ilink,6

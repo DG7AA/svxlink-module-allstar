@@ -2,10 +2,10 @@
 set(MODNAME AllStar)
 
 # Module source code
-set(MODSRC UsrpLink.cpp)
+set(MODSRC UsrpLink.cpp AmiClient.cpp)
 
 # Versionsheader erzeugen (version/MODULE_ALLSTAR.h)
-set(VER_MODULE_ALLSTAR 1.2.0)
+set(VER_MODULE_ALLSTAR 1.6.0)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/version)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/version/MODULE_ALLSTAR.h
   "#define MODULE_ALLSTAR_VERSION \"${VER_MODULE_ALLSTAR}\"\n")

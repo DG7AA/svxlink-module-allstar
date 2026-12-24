@@ -2,6 +2,9 @@
 #
 # AllStar module event handlers
 #
+# Ansagen: Sounddatei Core/allstar (z.B. sounds/de_DE/Core/allstar.wav).
+# Fehlt sie, wird "A S L" buchstabiert.
+#
 ###############################################################################
 
 #
@@ -15,12 +18,22 @@ mixin Module
 
 
 #
-# Ansage beim Aktivieren: "activating A S L" (ohne eigene Sounddatei)
+# Modulname ansagen: eigene Sounddatei, sonst buchstabieren
+#
+proc say_name {} {
+  if {![::playMsg "Core" "allstar" 0]} {
+    spellWord "ASL";
+  }
+}
+
+
+#
+# Ansage beim Aktivieren
 #
 proc activating_module {} {
   ::playMsg "Default" "activating";
   playSilence 100;
-  spellWord "ASL";
+  say_name;
   playSilence 200;
 }
 
@@ -31,16 +44,16 @@ proc activating_module {} {
 proc deactivating_module {} {
   ::playMsg "Default" "deactivating";
   playSilence 100;
-  spellWord "ASL";
+  say_name;
   playSilence 200;
 }
 
 
 #
-# Hilfe (0#) – keine Sounddatei vorhanden, daher nur Modulname
+# Hilfe (0#)
 #
 proc play_help {} {
-  spellWord "ASL";
+  say_name;
   playSilence 200;
 }
 

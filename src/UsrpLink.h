@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <stdint.h>
 #include <deque>
+#include <sys/time.h>
 #include <string>
 #include <sigc++/sigc++.h>
 
@@ -67,8 +68,12 @@ class UsrpLink
     bool isActive(void) const { return m_active; }
     bool isReceiving(void) const { return m_rx_active; }
 
+    /// Audio von ASL beginnt (true) / endet (false)
+    sigc::signal<void(bool)> rxStateChanged;
+
     /// DTMF-Ziffern als Töne an ASL senden (z.B. "*355553#")
     void sendDtmf(const std::string& digits);
+    void setDtmfTail(int ms) { m_dtmf_tail_ms = ms; }
     bool isDtmfBusy(void) const { return !m_dtmf_q.empty(); }
 
     // AudioSink (SvxLink -> ASL)
@@ -94,6 +99,8 @@ class UsrpLink
     bool              m_active;
     float             m_tx_gain;
     float             m_rx_gain;
+    int               m_dtmf_tail_ms;
+    struct timeval    m_rx_start;
 
     void sendFrame(const int16_t *pcm, int count, bool keyup);
     void onDataReceived(const Async::IpAddress& ip, uint16_t port,

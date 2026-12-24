@@ -13,11 +13,13 @@ Solange es aktiv ist, schaltet `MUTE_LOGIC_LINKING=1` die Logik-Links stumm, zum
 ## Funktionen
 
 - Direkte Anbindung an den ASL3-Kanaltreiber `chan_usrp`, ohne Brückensoftware und ohne Audio-Loopback
-- Aktivierung per DTMF (Standard `88#`), Beenden mit `#` oder automatisch nach `TIMEOUT`
+- Aktivierung per DTMF (Standard `88#`), Beenden mit `#` oder automatisch nach `TIMEOUT` bzw. `LOCAL_TIMEOUT`; dabei werden alle ASL-Verbindungen getrennt
 - Reflector bzw. Logik-Links sind stumm, solange das Modul aktiv ist (`MUTE_LOGIC_LINKING`)
 - ASL-Befehle vom Funkgerät aus: Verbinden, Trennen, Mithören und Status per DTMF
 - Getrennte Pegelregelung nur für den AllStar-Weg (`TX_GAIN`, `RX_GAIN`)
 - Im inaktiven Zustand wird Audio von ASL verworfen und nichts an ASL gesendet
+- Log-Zeilen für Dashboards: Sprechaktivität, verbundene Nodes und wer gerade spricht
+  (Linkstatus optional über das Asterisk Manager Interface)
 
 ## Bedienung
 
@@ -27,8 +29,9 @@ Solange es aktiv ist, schaltet `MUTE_LOGIC_LINKING=1` die Logik-Links stumm, zum
 | `3<Node>#` | Mit Node verbinden (transceive), z. B. `355553#` für den Parrot 55553 |
 | `2<Node>#` | Node nur mithören (monitor) |
 | `1<Node>#` | Node trennen |
+| `1#` | **alle** Verbindungen trennen (setzt `76 = ilink,6` in ASL voraus) |
 | `70#` | Systemstatus ansagen |
-| `#` | Modul beenden |
+| `#` | Modul beenden und alle Verbindungen trennen (`DISCONNECT_ON_EXIT`, braucht ebenfalls `76 = ilink,6`) |
 
 Die Ziffern werden erst nach dem Loslassen der Sendetaste als DTMF-Folge `*<Ziffern>#` an ASL gesendet.
 ASL wertet sie aus wie die Eingaben eines eigenen Funkgeräts.
@@ -45,7 +48,7 @@ Das Modul muss gegen **genau die installierte SvxLink-Version** gebaut werden, s
 Das Build-Skript erkennt die Version selbst (über `svxlink --version`), holt den passenden Quellstand, baut das Modul und installiert es:
 
 ```bash
-git clone https://github.com/DG7AA/svxlink-module-allstar.git
+git clone https://github.com/<user>/svxlink-module-allstar.git
 cd svxlink-module-allstar
 ./scripts/build.sh
 ```
@@ -62,7 +65,7 @@ Danach:
 
 Im Log muss Folgendes erscheinen:
 ```
-Module AllStar v1.2.0 starting...
+Module AllStar v1.6.0 starting...
 AllStar USRP: sende an <ASL-Server-IP>:32001, lausche auf 0.0.0.0:34001, TX_GAIN 0 dB, RX_GAIN 0 dB
 ```
 
@@ -92,7 +95,7 @@ make ModuleAllStar
 | Parameter | Standard | Bedeutung |
 |---|---|---|
 | `ID` | `88` | DTMF-Kennung des Moduls |
-| `TIMEOUT` | `600` | Sekunden ohne Aktivität, bis sich das Modul beendet |
+| `TIMEOUT` | `120` | Sekunden ohne Aktivität **und ohne ASL-Verbindung**, bis sich das Modul beendet (wie EchoLink; ohne AMI zählt nur die Aktivität) |
 | `MUTE_LOGIC_LINKING` | `1` | Logik-Links stumm, solange das Modul aktiv ist |
 | `ASL_HOST` | `127.0.0.1` | IP-Adresse des ASL3-Servers |
 | `ASL_PORT` | `32001` | Port, auf dem Asterisk lauscht (MYPORT) |
@@ -102,6 +105,17 @@ make ModuleAllStar
 | `PREBUF_MS` | `60` | Jitterpuffer Richtung Sender in ms |
 | `TX_GAIN` | `0` | Pegel SvxLink → AllStar in dB |
 | `RX_GAIN` | `0` | Pegel AllStar → SvxLink in dB |
+| `DISCONNECT_ALL_CMD` | `1` | Kurzbefehl im Modul zum Trennen aller Verbindungen |
+| `DISCONNECT_ALL_DTMF` | `*76` | Folge, die dafür an ASL gesendet wird |
+| `DISCONNECT_ON_EXIT` | `1` | Beim Beenden des Moduls (`#`, Timeout) alle Verbindungen trennen |
+| `LOCAL_TIMEOUT` | `600` | Sekunden ohne lokale Aktivität (Rauschsperre, Befehle), bis getrennt und das Modul beendet wird – auch wenn aus ASL gesprochen wird. `0` = aus |
+| `ASL_NODE` | – | eigene ASL-Nodenummer (für die AMI-Abfrage) |
+| `AMI_HOST` | `ASL_HOST` | Asterisk Manager Interface des ASL-Servers |
+| `AMI_PORT` | `5038` | AMI-Port |
+| `AMI_USER` / `AMI_SECRET` | – | AMI-Zugang; leer = keine Abfrage |
+| `AMI_POLL_MS` | `1000` | Abfrageintervall in ms |
+| `STATUS_FILE` | `/dev/shm/svxlink_allstar.json` | Zustand als JSON für Dashboards; leer = aus |
+| `DTMF_TAIL_MS` | `800` | stiller Nachlauf nach DTMF-Befehlen in ms, damit ASL das Ende der Aussendung erkennt |
 
 Die Modul-ID darf nicht mit anderen DTMF-Befehlen der Logik kollidieren, zum Beispiel mit `LINKS`-Befehlen oder Makros, die mit `88` beginnen.
 
@@ -119,7 +133,13 @@ holdofftelem = 1
 telemdefault = 2
 nounkeyct = 1
 totime = 600000
-linktolink = yes
+```
+
+Für `1#` (alle trennen) im Abschnitt `[functions]` von `rpt.conf` ergänzen:
+
+```ini
+[functions](functions-main)
+76 = ilink,6
 ```
 
 In `/etc/asterisk/modules.conf` kommt `load = chan_usrp.so` hinzu. Die USB-Audio-Treiber lassen sich deaktivieren, siehe [`asl3/modules.conf.snippet`](asl3/modules.conf.snippet).
@@ -127,6 +147,7 @@ In `/etc/asterisk/modules.conf` kommt `load = chan_usrp.so` hinzu. Die USB-Audio
 Zu den Einstellungen:
 
 - **`duplex = 0`** ist wichtig. Mit Full-Duplex würde ASL das Relais-Audio als Echo zurückschicken. Das Wiederholen erledigt SvxLink.
+- **Kein `linktolink = yes`** setzen: Das hebt den Empfangsvorrang bei Halbduplex auf, und ASL bleibt nach DTMF-Befehlen in einem hängenden Zustand.
 - **`telemdefault = 2`** schaltet die ASL-Ansagen (z. B. „connected to …“) nur kurz nach einem DTMF-Befehl ein.
 
 Ports: UDP 32001 muss auf dem ASL-Server vom SvxLink-Host aus erreichbar sein, UDP 34001 auf dem SvxLink-Host vom ASL-Server aus. UDP 4569 (IAX) muss für das AllStarLink-Netz öffentlich offen sein.
@@ -151,6 +172,75 @@ docker exec asl3 asterisk -rx "module show like usrp"
 docker exec asl3 asterisk -rx "rpt localnodes"
 docker exec asl3 asterisk -rx "rpt show registrations"
 ```
+
+## Ansagen
+
+Für den Modulnamen beim Aktivieren/Beenden wird die Sounddatei `Core/allstar`
+der eingestellten Sprache abgespielt, z. B. `/usr/share/svxlink/sounds/de_DE/Core/allstar.wav`
+(16 kHz, mono, 16 Bit). Fehlt sie, wird „A S L“ buchstabiert. SvxLink selbst nennt den Namen
+eines aktiven Moduls bei manchen Ansagen über `AllStar/name` – dafür einen Link anlegen:
+
+```bash
+cd /usr/share/svxlink/sounds/de_DE
+sudo mkdir -p AllStar && sudo ln -sf ../Core/allstar.wav AllStar/name.wav
+```
+
+## Log-Zeilen
+
+Das Modul schreibt in das SvxLink-Log (z. B. `/var/log/svxlink`):
+
+```
+AllStar: Befehl 355553 -> ASL
+AllStar: sende DTMF "*355553#" an ASL
+AllStar: Audio start
+AllStar: Audio stop (12.4 s)
+```
+
+Mit AMI-Zugang (`ASL_NODE`, `AMI_USER`, `AMI_SECRET`) zusätzlich:
+
+```
+AllStar: AMI verbunden mit 10.0.0.1:5038 (Node 12345)
+AllStar: Node 50015 connected
+AllStar: Connected nodes: 50015, 55553(R)
+AllStar: Talker start on node 50015
+AllStar: Talker stop on node 50015
+AllStar: Node 50015 disconnected
+```
+
+`(R)` kennzeichnet reine Mithör-Verbindungen. Nach einem Start oder Verbindungsverlust
+steht `Connected nodes: unknown`, bis die erste Abfrage beantwortet ist.
+
+### Statusdatei
+
+Zusätzlich schreibt das Modul seinen Zustand nach `STATUS_FILE` (bei jeder Änderung und alle 5 s):
+
+```json
+{"version":"1.6.0","ts":1797757693,"pid":699,"own_node":"12345","module_active":true,
+ "ami":"ok","audio":false,
+ "links":[{"node":"50015","mode":"T","keyed":false},{"node":"55553","mode":"R","keyed":false}],
+ "lastheard":[{"node":"50015","ts":1797757692}]}
+```
+
+`links` ist `null`, solange keine AMI-Daten vorliegen. Ist `ts` älter als einige Sekunden, läuft SvxLink nicht.
+
+### AMI-Zugang in ASL3
+
+In `/etc/asterisk/manager.conf` einen eigenen Benutzer mit Lesezugriff anlegen:
+
+```ini
+[general]
+enabled = yes
+port = 5038
+bindaddr = 0.0.0.0
+
+[svxlink]
+secret = EIN-LANGES-PASSWORT
+deny = 0.0.0.0/0.0.0.0
+permit = <IP SvxLink-Host>/255.255.255.255
+read = call
+```
+
+Danach `asterisk -rx "manager reload"`. Port 5038 nur im VPN bzw. für den SvxLink-Host freigeben.
 
 ## Test
 

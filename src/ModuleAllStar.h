@@ -28,12 +28,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #define MODULE_ALLSTAR_INCLUDED
 
 #include <string>
+#include <vector>
 
 #include <Module.h>
 #include <version/SVXLINK.h>
 
 namespace Async
 {
+  class Timer;
   class AudioSelector;
   class AudioFifo;
   class AudioDecimator;
@@ -41,6 +43,8 @@ namespace Async
 };
 
 class UsrpLink;
+
+#include "AmiClient.h"
 
 class ModuleAllStar : public Module
 {
@@ -57,6 +61,32 @@ class ModuleAllStar : public Module
     Async::AudioInterpolator  *up_sampler;
     std::string               pending_dtmf;
     bool                      sql_open;
+    std::string               disc_all_cmd;
+    std::string               disc_all_dtmf;
+    bool                      disc_on_exit;
+    Async::Timer              *local_timer;
+    AmiClient                 *ami;
+    AmiClient::LinkMap        cur_links;
+    bool                      ami_first;
+
+    void onAmiLinks(const AmiClient::LinkMap& links);
+    void onAmiState(bool connected);
+    bool                      ami_known;
+    void checkIdle(void);
+    void localActivity(void);
+    void onLocalTimeout(Async::Timer *t);
+
+    // Statusdatei für Dashboards
+    std::string               status_file;
+    std::string               own_node;
+    std::string               ami_state;      // off | connecting | ok | error
+    Async::Timer              *status_timer;
+    struct LhEntry { std::string node; long ts; };
+    std::vector<LhEntry>      lastheard;
+    void writeStatus(void);
+    void onStatusTimer(Async::Timer *t);
+    void addLastHeard(const std::string& node);
+    void logicIdleStateChanged(bool is_idle);
 
     void moduleCleanup(void);
     bool initialize(void);

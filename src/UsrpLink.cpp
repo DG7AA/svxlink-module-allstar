@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <arpa/inet.h>
 #include <cmath>
+#include <cstdio>
 #include <cctype>
 #include <cstring>
 #include <iostream>
@@ -60,7 +61,7 @@ namespace {
 UsrpLink::UsrpLink(void)
   : m_sock(0), m_rx_timer(0), m_dtmf_timer(0), m_remote_port(0), m_txseq(0), m_tx_cnt(0),
     m_tx_active(false), m_rx_active(false), m_active(false),
-    m_tx_gain(1.0f), m_rx_gain(1.0f)
+    m_tx_gain(1.0f), m_rx_gain(1.0f), m_dtmf_tail_ms(800)
 {
 } /* UsrpLink::UsrpLink */
 
@@ -114,8 +115,7 @@ void UsrpLink::setActive(bool active)
   }
   if (!active)
   {
-    m_dtmf_q.clear();
-    m_dtmf_timer->setEnable(false);
+      // Laufende DTMF-Folge (z.B. "alle trennen") wird noch zu Ende gesendet
     flushSamples();   // ggf. offenen TX zu ASL sauber beenden
     rxEnd();          // ggf. laufenden RX von ASL beenden
   }
@@ -223,6 +223,13 @@ void UsrpLink::onDataReceived(const IpAddress& ip, uint16_t port,
       if (samples[i] > 1.0f) samples[i] = 1.0f;
       else if (samples[i] < -1.0f) samples[i] = -1.0f;
     }
+    if (!m_rx_active)
+    {
+      gettimeofday(&m_rx_start, 0);
+      cout << "AllStar: Audio start" << endl;
+      m_rx_active = true;
+      rxStateChanged(true);
+    }
     m_rx_active = true;
     m_rx_timer->setEnable(true);
     m_rx_timer->reset();
@@ -251,7 +258,15 @@ void UsrpLink::rxEnd(void)
   {
     m_rx_active = false;
     m_rx_timer->setEnable(false);
+    struct timeval now;
+    gettimeofday(&now, 0);
+    double dur = (now.tv_sec - m_rx_start.tv_sec) +
+                 (now.tv_usec - m_rx_start.tv_usec) / 1e6;
+    char durbuf[32];
+    snprintf(durbuf, sizeof(durbuf), "%.1f", dur);
+    cout << "AllStar: Audio stop (" << durbuf << " s)" << endl;
     sinkFlushSamples();
+    rxStateChanged(false);
   }
 } /* UsrpLink::rxEnd */
 
@@ -296,7 +311,17 @@ void UsrpLink::sendDtmf(const string& digits)
     }
     for (int n=0; n<GAP; ++n) m_dtmf_q.push_back(0);
   }
-  for (int i=0; i<5*FRAME_SAMPLES; ++i) m_dtmf_q.push_back(0);   // Nachlauf
+    // Nachlauf: ASL schaltet nach DTMF das Audio kurz stumm. Endet die
+    // Aussendung in dieser Phase, erkennt chan_usrp das Empfangsende nicht
+    // (RX bleibt "an", ASL sendet nicht mehr). Daher einen ausreichend langen
+    // Nachlauf mit sehr leisem Rauschen (ca. -66 dBFS) in derselben Aussendung.
+  int tail = RATE * m_dtmf_tail_ms / 1000;
+  unsigned int lfsr = 0xACE1u;
+  for (int i=0; i<tail; ++i)
+  {
+    lfsr = (lfsr >> 1) ^ (-(lfsr & 1u) & 0xB400u);
+    m_dtmf_q.push_back(static_cast<int16_t>((lfsr & 3) - 1));   // -1..2
+  }
 
   cout << "AllStar: sende DTMF \"" << digits << "\" an ASL\n";
   m_dtmf_timer->setEnable(true);
